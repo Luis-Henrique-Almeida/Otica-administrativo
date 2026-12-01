@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -5,11 +6,13 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { supabase } from "../supabase";
@@ -26,6 +29,9 @@ type Produto = {
 
 export default function EditarProduto() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const largo = width >= 900;
+  const medio = width >= 600;
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [nome, setNome] = useState("");
@@ -253,7 +259,7 @@ export default function EditarProduto() {
   if (carregando) {
     return (
       <View style={styles.carregando}>
-        <ActivityIndicator size="large" color={cores.primaria} />
+        <ActivityIndicator size="small" color={cores.primaria} />
         <Text style={styles.textoCarregando}>Carregando produto...</Text>
       </View>
     );
@@ -265,113 +271,185 @@ export default function EditarProduto() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.conteudo}
+        contentContainerStyle={[
+          styles.scrollConteudo,
+          { paddingHorizontal: largo ? 32 : 18 },
+        ]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.titulo}>Editar produto</Text>
-        <Text style={styles.subtitulo}>
-          Atualize as informações do produto.
-        </Text>
+        <View style={styles.conteudo}>
+          <View style={styles.cabecalho}>
+            <Pressable
+              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel="Voltar"
+              style={({ pressed }) => [
+                styles.botaoVoltar,
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Ionicons name="arrow-back" size={18} color="#334155" />
+            </Pressable>
 
-        <View style={styles.formulario}>
-          <Text style={styles.label}>Nome do produto</Text>
-          <TextInput
-            style={styles.input}
-            value={nome}
-            onChangeText={setNome}
-            placeholder="Nome do produto"
-            placeholderTextColor="#9CA3AF"
-            maxLength={120}
-            autoCapitalize="words"
-          />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.titulo}>Editar produto</Text>
+              <Text style={styles.subtitulo}>
+                Atualize as informações do produto.
+              </Text>
+            </View>
+          </View>
 
-          <Text style={styles.label}>Preço de venda (R$)</Text>
-          <TextInput
-            style={styles.input}
-            value={preco}
-            onChangeText={setPreco}
-            placeholder="Ex.: 499,90"
-            placeholderTextColor="#9CA3AF"
-            keyboardType="decimal-pad"
-          />
+          <View style={[styles.formulario, medio && styles.formularioMedio]}>
+            <View style={medio ? styles.linhaDupla : undefined}>
+              <View style={[styles.campoGrupo, medio && styles.campoMetade]}>
+                <Text style={styles.label}>Nome do produto</Text>
+                <View style={styles.inputBox}>
+                  <Ionicons name="pricetag-outline" size={17} color="#64748b" />
+                  <TextInput
+                    style={styles.input}
+                    value={nome}
+                    onChangeText={setNome}
+                    placeholder="Nome do produto"
+                    placeholderTextColor="#94a3b8"
+                    maxLength={120}
+                    autoCapitalize="words"
+                  />
+                </View>
+              </View>
 
-          <Text style={styles.label}>Quantidade em estoque</Text>
-          <TextInput
-            style={styles.input}
-            value={estoque}
-            onChangeText={setEstoque}
-            placeholder="Ex.: 8"
-            placeholderTextColor="#9CA3AF"
-            keyboardType="number-pad"
-          />
+              <View style={[styles.campoGrupo, medio && styles.campoMetade]}>
+                <Text style={styles.label}>Preço de venda (R$)</Text>
+                <View style={styles.inputBox}>
+                  <Ionicons name="cash-outline" size={17} color="#64748b" />
+                  <TextInput
+                    style={styles.input}
+                    value={preco}
+                    onChangeText={setPreco}
+                    placeholder="Ex.: 499,90"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+              </View>
+            </View>
 
-          <Text style={styles.label}>Limite para estoque baixo</Text>
+            <View style={medio ? styles.linhaDupla : undefined}>
+              <View style={[styles.campoGrupo, medio && styles.campoMetade]}>
+                <Text style={styles.label}>Quantidade em estoque</Text>
+                <View style={styles.inputBox}>
+                  <Ionicons name="cube-outline" size={17} color="#64748b" />
+                  <TextInput
+                    style={styles.input}
+                    value={estoque}
+                    onChangeText={setEstoque}
+                    placeholder="Ex.: 8"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="number-pad"
+                  />
+                </View>
+              </View>
 
-          <TextInput
-            style={styles.input}
-            value={limiteEstoqueBaixo}
-            onChangeText={setLimiteEstoqueBaixo}
-            placeholder="Ex.: 5"
-            keyboardType="numeric"
-          />
+              <View style={[styles.campoGrupo, medio && styles.campoMetade]}>
+                <Text style={styles.label}>Limite para estoque baixo</Text>
+                <View style={styles.inputBox}>
+                  <Ionicons name="warning-outline" size={17} color="#64748b" />
+                  <TextInput
+                    style={styles.input}
+                    value={limiteEstoqueBaixo}
+                    onChangeText={setLimiteEstoqueBaixo}
+                    placeholder="Ex.: 5"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="numeric"
+                  />
+                </View>
+              </View>
+            </View>
 
-          <Text style={styles.ajuda}>
-            O alerta aparecerá quando o estoque chegar a essa quantidade ou
-            menos.
-          </Text>
-
-          <View style={styles.statusContainer}>
-            <View style={styles.statusInfo}>
-              <Text style={styles.labelStatus}>Status do produto</Text>
-              <Text style={styles.descricaoStatus}>
-                {ativo
-                  ? "O produto está disponível na lista."
-                  : "O produto está desativado."}
+            <View style={styles.ajudaBox}>
+              <Ionicons
+                name="information-circle-outline"
+                size={15}
+                color="#64748b"
+              />
+              <Text style={styles.ajuda}>
+                O alerta aparecerá quando o estoque chegar a essa quantidade ou
+                menos.
               </Text>
             </View>
 
-            <TouchableOpacity
-              style={[
-                styles.botaoStatus,
-                {
-                  backgroundColor: ativo ? "#FEE2E2" : "#DCFCE7",
-                },
-              ]}
-              onPress={() => setAtivo((statusAtual) => !statusAtual)}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={{
-                  color: ativo ? "#991B1B" : "#166534",
-                  fontWeight: "600",
-                }}
+            <View style={styles.statusContainer}>
+              <View style={styles.statusInfo}>
+                <Text style={styles.labelStatus}>Status do produto</Text>
+                <Text style={styles.descricaoStatus}>
+                  {ativo
+                    ? "O produto está disponível na lista."
+                    : "O produto está desativado."}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                style={[
+                  styles.botaoStatus,
+                  {
+                    backgroundColor: ativo ? "#fef2f2" : "#ecfdf5",
+                    borderColor: ativo ? "#fecaca" : "#a7f3d0",
+                  },
+                ]}
+                onPress={() => setAtivo((statusAtual) => !statusAtual)}
+                activeOpacity={0.75}
               >
-                {ativo ? "Desativar" : "Ativar"}
-              </Text>
-            </TouchableOpacity>
+                <Ionicons
+                  name={ativo ? "pause-circle-outline" : "play-circle-outline"}
+                  size={16}
+                  color={ativo ? "#b91c1c" : "#047857"}
+                />
+                <Text
+                  style={[
+                    styles.botaoStatusTexto,
+                    { color: ativo ? "#b91c1c" : "#047857" },
+                  ]}
+                >
+                  {ativo ? "Desativar" : "Ativar"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={[styles.rodapeAcoes, medio && styles.rodapeAcoesMedio]}>
+              <TouchableOpacity
+                style={[styles.botao, salvando && styles.botaoDesativado]}
+                onPress={salvarAlteracoes}
+                disabled={salvando}
+                activeOpacity={0.75}
+              >
+                {salvando ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Ionicons
+                      name="checkmark-circle-outline"
+                      size={18}
+                      color="#ffffff"
+                    />
+                    <Text style={styles.botaoTexto}>Salvar alterações</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.botaoExcluir,
+                  salvando && styles.botaoDesativado,
+                ]}
+                onPress={excluirProduto}
+                disabled={salvando}
+                activeOpacity={0.75}
+              >
+                <Ionicons name="trash-outline" size={16} color="#b91c1c" />
+                <Text style={styles.botaoExcluirTexto}>Excluir produto</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-
-          <TouchableOpacity
-            style={styles.botaoExcluir}
-            onPress={excluirProduto}
-            disabled={salvando}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.botaoExcluirTexto}>Excluir produto</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.botao, salvando && styles.botaoDesativado]}
-            onPress={salvarAlteracoes}
-            disabled={salvando}
-            activeOpacity={0.7}
-          >
-            {salvando ? (
-              <ActivityIndicator color={cores.primaria} />
-            ) : (
-              <Text style={styles.botaoTexto}>Salvar alterações</Text>
-            )}
-          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -383,116 +461,197 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: cores.fundo,
   },
-  conteudo: {
-    padding: 20,
-    paddingTop: 50,
+  scrollConteudo: {
+    flexGrow: 1,
+    alignItems: "center",
+    paddingTop: 24,
     paddingBottom: 40,
+  },
+  conteudo: {
+    width: "100%",
+    maxWidth: 760,
   },
   carregando: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: cores.fundo,
     justifyContent: "center",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
   },
   textoCarregando: {
-    color: "#6B7280",
-    fontSize: 15,
+    color: "#64748b",
+    fontSize: 14,
   },
-
+  cabecalho: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingBottom: 16,
+    marginBottom: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
+  },
+  botaoVoltar: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   titulo: {
-    color: "#111827",
-    fontSize: 28,
-    fontWeight: "bold",
+    color: "#0f172a",
+    fontSize: 22,
+    fontWeight: "700",
+    letterSpacing: -0.3,
   },
   subtitulo: {
-    color: "#6B7280",
-    fontSize: 15,
-    marginTop: 8,
-    marginBottom: 24,
+    color: "#64748b",
+    fontSize: 13.5,
+    marginTop: 2,
   },
   formulario: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 20,
+    backgroundColor: "#ffffff",
+    borderRadius: 14,
+    padding: 18,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: "#e2e8f0",
+    gap: 14,
+  },
+  formularioMedio: {
+    padding: 24,
+  },
+  linhaDupla: {
+    flexDirection: "row",
+    gap: 14,
+  },
+  campoGrupo: {
+    gap: 6,
+  },
+  campoMetade: {
+    flex: 1,
   },
   label: {
-    color: "#374151",
-    fontSize: 14,
+    color: "#334155",
+    fontSize: 13.5,
     fontWeight: "600",
-    marginBottom: 8,
-    marginTop: 14,
+  },
+  inputBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 10,
+    paddingLeft: 12,
+    paddingRight: 10,
+    minHeight: 44,
   },
   input: {
-    backgroundColor: "#FFFFFF",
+    flex: 1,
+    paddingVertical: 10,
+    paddingLeft: 10,
+    paddingRight: 4,
+    fontSize: 15,
+    color: "#0f172a",
+    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {}),
+  },
+  ajudaBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 7,
+    backgroundColor: "#f8fafc",
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: "#f1f5f9",
     borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    fontSize: 16,
-    color: "#111827",
+    padding: 10,
   },
-  botao: {
-    backgroundColor: cores.primaria,
-    padding: 15,
-    borderRadius: 10,
-    alignItems: "center",
-    marginTop: 28,
+  ajuda: {
+    flex: 1,
+    fontSize: 12.5,
+    color: "#64748b",
+    lineHeight: 17,
   },
-  botaoDesativado: {
-    opacity: 0.6,
-  },
-  botaoTexto: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-
   statusContainer: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    marginTop: 22,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 12,
+    padding: 12,
   },
   statusInfo: {
     flex: 1,
   },
   labelStatus: {
-    color: "#374151",
-    fontSize: 14,
+    color: "#0f172a",
+    fontSize: 13.5,
     fontWeight: "600",
   },
   descricaoStatus: {
-    color: "#6B7280",
-    fontSize: 12,
-    marginTop: 5,
+    color: "#64748b",
+    fontSize: 12.5,
+    marginTop: 2,
   },
   botaoStatus: {
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
   },
-
-  ajuda: {
-    fontSize: 12,
-    color: "#64748B",
-    marginTop: 4,
-    marginBottom: 12,
+  botaoStatusTexto: {
+    fontSize: 13,
+    fontWeight: "600",
   },
-  botaoExcluir: {
-    backgroundColor: "#FEE2E2",
-    padding: 15,
+  rodapeAcoes: {
+    gap: 10,
+    marginTop: 6,
+  },
+  rodapeAcoesMedio: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+  },
+  botao: {
+    flexDirection: "row",
+    backgroundColor: cores.primaria,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
     borderRadius: 10,
     alignItems: "center",
-    marginTop: 12,
+    justifyContent: "center",
+    gap: 7,
+  },
+  botaoDesativado: {
+    opacity: 0.6,
+  },
+  botaoTexto: {
+    color: "#ffffff",
+    fontSize: 14.5,
+    fontWeight: "600",
+  },
+  botaoExcluir: {
+    flexDirection: "row",
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
   },
   botaoExcluirTexto: {
-    color: "#991B1B",
-    fontSize: 16,
-    fontWeight: "bold",
+    color: "#b91c1c",
+    fontSize: 14,
+    fontWeight: "600",
   },
 });

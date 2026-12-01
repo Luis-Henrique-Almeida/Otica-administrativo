@@ -1,9 +1,11 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,6 +13,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Svg, { Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
@@ -23,16 +26,45 @@ type ProdutoMaisVendido = {
   quantidade: number;
   faturamento: number;
 };
+
 type Venda = {
   id: string;
   valor_total: number;
   forma_pagamento: string;
   data_venda: string;
   created_at: string;
+  cliente_nome?: string | null;
+  cliente_cpf?: string | null;
+  cliente_telefone?: string | null;
+  parcelas?: number | null;
+  parcelas_credito?: number | null;
 };
+
+function formatarCpfExibicao(cpf?: string | null) {
+  if (!cpf) return "";
+  const digitos = cpf.replace(/\D/g, "");
+  if (digitos.length !== 11) return cpf;
+  return `${digitos.slice(0, 3)}.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-${digitos.slice(9)}`;
+}
+
+function formatarTelefoneExibicao(telefone?: string | null) {
+  if (!telefone) return "";
+  const digitos = telefone.replace(/\D/g, "");
+  if (digitos.length === 10) {
+    return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 6)}-${digitos.slice(6)}`;
+  }
+  if (digitos.length === 11) {
+    return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 7)}-${digitos.slice(7)}`;
+  }
+  return telefone;
+}
 
 export default function HistoricoVendas() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const largo = width >= 900;
+  const medio = width >= 600;
+
   const [vendas, setVendas] = useState<Venda[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
@@ -55,6 +87,7 @@ export default function HistoricoVendas() {
   const [produtosMaisVendidos, setProdutosMaisVendidos] = useState<
     ProdutoMaisVendido[]
   >([]);
+
   useEffect(() => {
     const agora = new Date();
     const inicio = new Date(agora);
@@ -142,7 +175,7 @@ export default function HistoricoVendas() {
 
       const { data, error } = await supabase
         .from("vendas")
-        .select("id, valor_total, forma_pagamento, data_venda, created_at")
+        .select("*")
         .eq("otica_id", perfil.otica_id)
         .order("created_at", { ascending: false });
 
@@ -265,16 +298,6 @@ export default function HistoricoVendas() {
   const dataDaVenda = (venda: Venda) =>
     new Date(venda.data_venda || venda.created_at);
 
-  if (periodo === "hoje") {
-    inicioPeriodo.setHours(0, 0, 0, 0);
-  } else if (periodo === "7dias") {
-    inicioPeriodo.setDate(inicioPeriodo.getDate() - 6);
-    inicioPeriodo.setHours(0, 0, 0, 0);
-  } else {
-    inicioPeriodo.setDate(1);
-    inicioPeriodo.setHours(0, 0, 0, 0);
-  }
-
   const vendasFiltradas = vendas.filter((venda) => {
     const data = dataDaVenda(venda);
 
@@ -332,13 +355,11 @@ export default function HistoricoVendas() {
     let pontos: { label: string; valor: number }[] = [];
 
     if (periodo === "hoje") {
-      // Hoje: 24 horas
       pontos = Array.from({ length: 24 }, (_, i) => ({
         label: `${String(i).padStart(2, "0")}h`,
         valor: 0,
       }));
     } else if (periodo === "7dias") {
-      // Últimos 7 dias, incluindo hoje
       pontos = Array.from({ length: 7 }, (_, i) => {
         const data = new Date(hoje);
         data.setDate(hoje.getDate() - (6 - i));
@@ -351,7 +372,6 @@ export default function HistoricoVendas() {
         };
       });
     } else if (periodo === "mes") {
-      // Este mês: todos os dias do mês atual
       const ano = hoje.getFullYear();
       const mes = hoje.getMonth();
       const quantidadeDias = new Date(ano, mes + 1, 0).getDate();
@@ -361,7 +381,6 @@ export default function HistoricoVendas() {
         valor: 0,
       }));
     } else {
-      // Este ano: janeiro a dezembro
       const meses = [
         "Jan",
         "Fev",
@@ -415,18 +434,30 @@ export default function HistoricoVendas() {
   if (carregando) {
     return (
       <View style={styles.centralizado}>
-        <ActivityIndicator size="large" color="#2563EB" />
+        <ActivityIndicator size="small" color={cores.primaria} />
         <Text style={styles.textoAuxiliar}>Carregando vendas...</Text>
       </View>
     );
   }
+
+  const padH = largo ? 32 : 18;
+  const periodos: { chave: "hoje" | "7dias" | "mes" | "ano"; rotulo: string }[] = [
+    { chave: "hoje", rotulo: "Hoje" },
+    { chave: "7dias", rotulo: "Últimos 7 dias" },
+    { chave: "mes", rotulo: "Este mês" },
+    { chave: "ano", rotulo: "Este ano" },
+  ];
 
   return (
     <View style={styles.container}>
       <FlatList
         data={vendasFiltradas}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.lista}
+        contentContainerStyle={[
+          styles.lista,
+          { paddingHorizontal: padH, paddingTop: 24, paddingBottom: 40 },
+        ]}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={atualizando}
@@ -434,15 +465,30 @@ export default function HistoricoVendas() {
               setAtualizando(true);
               carregarVendas();
             }}
+            tintColor={cores.primaria}
           />
         }
         ListHeaderComponent={
-          <View>
+          <View style={styles.blocoTopo}>
             <View style={styles.cabecalho}>
-              <Text style={styles.titulo}>Histórico de vendas</Text>
-              <Text style={styles.subtitulo}>
-                Consulte as vendas registradas na sua ótica.
-              </Text>
+              <Pressable
+                onPress={() => router.back()}
+                accessibilityRole="button"
+                accessibilityLabel="Voltar"
+                style={({ pressed }) => [
+                  styles.botaoVoltarTopo,
+                  pressed && { opacity: 0.7 },
+                ]}
+              >
+                <Ionicons name="arrow-back" size={18} color="#334155" />
+              </Pressable>
+
+              <View style={{ flex: 1 }}>
+                <Text style={styles.titulo}>Histórico de vendas</Text>
+                <Text style={styles.subtitulo}>
+                  Consulte as vendas registradas na sua ótica.
+                </Text>
+              </View>
             </View>
 
             <ScrollView
@@ -451,713 +497,919 @@ export default function HistoricoVendas() {
               style={styles.filtrosPeriodo}
               contentContainerStyle={styles.conteudoFiltros}
             >
-              <TouchableOpacity
-                style={[
-                  styles.botaoPeriodo,
-                  periodo === "hoje" && styles.botaoPeriodoAtivo,
-                ]}
-                onPress={() => setPeriodo("hoje")}
-              >
-                <Text
-                  style={[
-                    styles.textoPeriodo,
-                    periodo === "hoje" && styles.textoPeriodoAtivo,
-                  ]}
-                >
-                  Hoje
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.botaoPeriodo,
-                  periodo === "7dias" && styles.botaoPeriodoAtivo,
-                ]}
-                onPress={() => setPeriodo("7dias")}
-              >
-                <Text
-                  style={[
-                    styles.textoPeriodo,
-                    periodo === "7dias" && styles.textoPeriodoAtivo,
-                  ]}
-                >
-                  Últimos 7 dias
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.botaoPeriodo,
-                  periodo === "mes" && styles.botaoPeriodoAtivo,
-                ]}
-                onPress={() => setPeriodo("mes")}
-              >
-                <Text
-                  style={[
-                    styles.textoPeriodo,
-                    periodo === "mes" && styles.textoPeriodoAtivo,
-                  ]}
-                >
-                  Este mês
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.botaoPeriodo,
-                  periodo === "ano" && styles.botaoPeriodoAtivo,
-                ]}
-                onPress={() => setPeriodo("ano")}
-              >
-                <Text
-                  style={[
-                    styles.textoPeriodo,
-                    periodo === "ano" && styles.textoPeriodoAtivo,
-                  ]}
-                >
-                  Este Ano
-                </Text>
-              </TouchableOpacity>
+              {periodos.map((itemPeriodo) => {
+                const ativo = periodo === itemPeriodo.chave;
+                return (
+                  <TouchableOpacity
+                    key={itemPeriodo.chave}
+                    style={[
+                      styles.botaoPeriodo,
+                      ativo && styles.botaoPeriodoAtivo,
+                    ]}
+                    onPress={() => setPeriodo(itemPeriodo.chave)}
+                    activeOpacity={0.75}
+                  >
+                    <Text
+                      style={[
+                        styles.textoPeriodo,
+                        ativo && styles.textoPeriodoAtivo,
+                      ]}
+                    >
+                      {itemPeriodo.rotulo}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </ScrollView>
-            <View style={styles.buscaDataContainer}>
-              <Text style={styles.labelBuscaData}>Buscar vendas por data</Text>
 
-              <TextInput
-                style={styles.inputBuscaData}
-                placeholder="DD/MM/AAAA"
-                placeholderTextColor="#94A3B8"
-                value={buscaData}
-                onChangeText={(valor) => setBuscaData(formatarBuscaData(valor))}
-                keyboardType="numeric"
-                maxLength={10}
-              />
-
-              {buscaData.length > 0 && (
-                <TouchableOpacity onPress={() => setBuscaData("")}>
-                  <Text style={styles.limparBuscaData}>Limpar busca</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            <View style={styles.graficoCard}>
-              <Text style={styles.tituloRanking}>Faturamento por período</Text>
-
-              <Text style={styles.subtituloRanking}>
-                Valores de acordo com o filtro selecionado.
-              </Text>
-
-              <View style={styles.grafico}>
-                <Svg width="100%" height={220} viewBox="0 0 320 220">
-                  <Line
-                    x1="35"
-                    y1="20"
-                    x2="35"
-                    y2="180"
-                    stroke="#D1D5DB"
-                    strokeWidth="1"
-                  />
-
-                  <Line
-                    x1="35"
-                    y1="180"
-                    x2="305"
-                    y2="180"
-                    stroke="#D1D5DB"
-                    strokeWidth="1"
-                  />
-
-                  {dadosGrafico.map((ponto, i) => {
-                    const x =
-                      35 + (i * 270) / Math.max(dadosGrafico.length - 1, 1);
-
-                    const maximo = Math.max(
-                      ...dadosGrafico.map((p) => p.valor),
-                      1,
-                    );
-
-                    const y = 180 - (ponto.valor / maximo) * 140;
-
-                    const intervalo =
-                      periodo === "hoje"
-                        ? 4
-                        : periodo === "7dias"
-                          ? 1
-                          : periodo === "mes"
-                            ? 5
-                            : 1;
-
-                    const mostrarData =
-                      i % intervalo === 0 || i === dadosGrafico.length - 1;
-
-                    return (
-                      <React.Fragment key={`${ponto.label}-${i}`}>
-                        <Circle cx={x} cy={y} r="3" fill="#2563EB" />
-
-                        {mostrarData && (
-                          <SvgText
-                            x={x}
-                            y={198}
-                            fontSize={periodo === "mes" ? 8 : 9}
-                            fill="#6B7280"
-                            textAnchor="middle"
-                          >
-                            {ponto.label}
-                          </SvgText>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-
-                  <Polyline
-                    points={dadosGrafico
-                      .map((ponto, i) => {
-                        const x =
-                          35 + (i * 270) / Math.max(dadosGrafico.length - 1, 1);
-
-                        const maximo = Math.max(
-                          ...dadosGrafico.map((p) => p.valor),
-                          1,
-                        );
-
-                        const y = 180 - (ponto.valor / maximo) * 140;
-
-                        return `${x},${y}`;
-                      })
-                      .join(" ")}
-                    fill="none"
-                    stroke="#2563EB"
-                    strokeWidth="2.5"
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  />
-                </Svg>
+            <View style={styles.buscaDataCard}>
+              <View style={styles.buscaDataTopo}>
+                <Text style={styles.labelBuscaData}>Buscar vendas por data</Text>
+                {buscaData.length > 0 && (
+                  <TouchableOpacity
+                    onPress={() => setBuscaData("")}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.limparBuscaData}>Limpar busca</Text>
+                  </TouchableOpacity>
+                )}
               </View>
 
-              <Text style={styles.valorGrafico}>
-                Total: {formatarPreco(faturamento)}
-              </Text>
+              <View style={styles.inputBuscaBox}>
+                <Ionicons name="calendar-outline" size={17} color="#64748b" />
+                <TextInput
+                  style={styles.inputBuscaData}
+                  placeholder="DD/MM/AAAA"
+                  placeholderTextColor="#94a3b8"
+                  value={buscaData}
+                  onChangeText={(valor) =>
+                    setBuscaData(formatarBuscaData(valor))
+                  }
+                  keyboardType="numeric"
+                  maxLength={10}
+                />
+              </View>
             </View>
 
-            <View style={styles.ranking}>
-              <Text style={styles.tituloRanking}>Produtos mais vendidos</Text>
-
-              <Text style={styles.subtituloRanking}>
-                Ordenados pela quantidade de unidades vendidas.
-              </Text>
-
-              {produtosMaisVendidos.length === 0 ? (
-                <Text style={styles.textoAuxiliar}>
-                  Ainda não há produtos vendidos para exibir.
-                </Text>
-              ) : (
-                produtosMaisVendidos.slice(0, 5).map((produto, index) => (
-                  <View key={produto.produto_id} style={styles.itemRanking}>
-                    <View style={styles.posicaoRanking}>
-                      <Text style={styles.textoPosicao}>{index + 1}º</Text>
-                    </View>
-
-                    <View style={styles.infoRanking}>
-                      <Text style={styles.nomeRanking}>{produto.nome}</Text>
-
-                      <Text style={styles.textoAuxiliar}>
-                        {produto.quantidade} unidades vendidas
-                      </Text>
-
-                      <Text style={styles.textoAuxiliar}>
-                        Faturamento: {formatarPreco(produto.faturamento)}
-                      </Text>
-                    </View>
+            <View style={[styles.gradeAnalise, largo && styles.gradeAnaliseLargo]}>
+              <View style={[styles.graficoCard, largo && styles.colunaFlex]}>
+                <View style={styles.cardCabecalho}>
+                  <View>
+                    <Text style={styles.tituloRanking}>
+                      Faturamento por período
+                    </Text>
+                    <Text style={styles.subtituloRanking}>
+                      Valores de acordo com o filtro selecionado.
+                    </Text>
                   </View>
-                ))
-              )}
+                  <Ionicons
+                    name="trending-up-outline"
+                    size={18}
+                    color="#64748b"
+                  />
+                </View>
+
+                <View style={styles.grafico}>
+                  <Svg width="100%" height={210} viewBox="0 0 320 210">
+                    <Line
+                      x1="35"
+                      y1="18"
+                      x2="35"
+                      y2="172"
+                      stroke="#e2e8f0"
+                      strokeWidth="1"
+                    />
+
+                    <Line
+                      x1="35"
+                      y1="172"
+                      x2="305"
+                      y2="172"
+                      stroke="#e2e8f0"
+                      strokeWidth="1"
+                    />
+
+                    {dadosGrafico.map((ponto, i) => {
+                      const x =
+                        35 +
+                        (i * 270) / Math.max(dadosGrafico.length - 1, 1);
+
+                      const maximo = Math.max(
+                        ...dadosGrafico.map((p) => p.valor),
+                        1,
+                      );
+
+                      const y = 172 - (ponto.valor / maximo) * 134;
+
+                      const intervalo =
+                        periodo === "hoje"
+                          ? 4
+                          : periodo === "7dias"
+                            ? 1
+                            : periodo === "mes"
+                              ? 5
+                              : 1;
+
+                      const mostrarData =
+                        i % intervalo === 0 || i === dadosGrafico.length - 1;
+
+                      return (
+                        <React.Fragment key={`${ponto.label}-${i}`}>
+                          <Circle cx={x} cy={y} r="3" fill={cores.primaria} />
+
+                          {mostrarData && (
+                            <SvgText
+                              x={x}
+                              y={190}
+                              fontSize={periodo === "mes" ? 8 : 9}
+                              fill="#64748b"
+                              textAnchor="middle"
+                            >
+                              {ponto.label}
+                            </SvgText>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+
+                    <Polyline
+                      points={dadosGrafico
+                        .map((ponto, i) => {
+                          const x =
+                            35 +
+                            (i * 270) / Math.max(dadosGrafico.length - 1, 1);
+
+                          const maximo = Math.max(
+                            ...dadosGrafico.map((p) => p.valor),
+                            1,
+                          );
+
+                          const y = 172 - (ponto.valor / maximo) * 134;
+
+                          return `${x},${y}`;
+                        })
+                        .join(" ")}
+                      fill="none"
+                      stroke={cores.primaria}
+                      strokeWidth="2.2"
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    />
+                  </Svg>
+                </View>
+
+                <View style={styles.rodapeGrafico}>
+                  <Text style={styles.textoAuxiliar}>Total do filtro</Text>
+                  <Text style={styles.valorGrafico}>
+                    {formatarPreco(faturamento)}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={[styles.ranking, largo && styles.colunaFlex]}>
+                <View style={styles.cardCabecalho}>
+                  <View>
+                    <Text style={styles.tituloRanking}>
+                      Produtos mais vendidos
+                    </Text>
+                    <Text style={styles.subtituloRanking}>
+                      Ordenados pela quantidade de unidades vendidas.
+                    </Text>
+                  </View>
+                  <Ionicons name="trophy-outline" size={18} color="#64748b" />
+                </View>
+
+                {produtosMaisVendidos.length === 0 ? (
+                  <View style={styles.vazioRanking}>
+                    <Text style={styles.textoAuxiliar}>
+                      Ainda não há produtos vendidos para exibir.
+                    </Text>
+                  </View>
+                ) : (
+                  produtosMaisVendidos.slice(0, 5).map((produto, index) => (
+                    <View key={produto.produto_id} style={styles.itemRanking}>
+                      <View style={styles.posicaoRanking}>
+                        <Text style={styles.textoPosicao}>{index + 1}º</Text>
+                      </View>
+
+                      <View style={styles.infoRanking}>
+                        <Text style={styles.nomeRanking} numberOfLines={1}>
+                          {produto.nome}
+                        </Text>
+
+                        <Text style={styles.textoAuxiliar}>
+                          {produto.quantidade}{" "}
+                          {produto.quantidade === 1
+                            ? "unidade vendida"
+                            : "unidades vendidas"}{" "}
+                          · {formatarPreco(produto.faturamento)}
+                        </Text>
+                      </View>
+                    </View>
+                  ))
+                )}
+              </View>
             </View>
 
             <View style={styles.resumo}>
+              <View
+                style={[
+                  styles.resumoGrade,
+                  medio && styles.resumoGradeMedio,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.indicador,
+                    medio && styles.indicadorMetade,
+                    largo && styles.indicadorQuarto,
+                  ]}
+                >
+                  <Text style={styles.textoAuxiliar}>Vendas de hoje</Text>
+                  <Text style={styles.numeroPequeno}>{vendasHoje.length}</Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.indicador,
+                    medio && styles.indicadorMetade,
+                    largo && styles.indicadorQuarto,
+                  ]}
+                >
+                  <Text style={styles.textoAuxiliar}>Faturamento de hoje</Text>
+                  <Text style={styles.faturamento}>
+                    {formatarPreco(faturamentoHoje)}
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.indicador,
+                    medio && styles.indicadorMetade,
+                    largo && styles.indicadorQuarto,
+                  ]}
+                >
+                  <Text style={styles.textoAuxiliar}>Faturamento do mês</Text>
+                  <Text style={styles.faturamento}>
+                    {formatarPreco(faturamentoMes)}
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.indicador,
+                    medio && styles.indicadorMetade,
+                    largo && styles.indicadorQuarto,
+                  ]}
+                >
+                  <Text style={styles.textoAuxiliar}>Ticket médio</Text>
+                  <Text style={styles.faturamento}>
+                    {formatarPreco(ticketMedio)}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.rodapeResumo}>
+                <Text style={styles.textoAuxiliar}>
+                  Total de vendas registradas:{" "}
+                  <Text style={styles.destaqueResumo}>{vendas.length}</Text> ·
+                  Faturamento filtrado:{" "}
+                  <Text style={styles.destaqueResumo}>
+                    {formatarPreco(faturamento)}
+                  </Text>
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.secaoLista}>
+              <Text style={styles.tituloLista}>Registros de vendas</Text>
               <Text style={styles.textoAuxiliar}>
-                Total de vendas registradas
+                {vendasFiltradas.length}{" "}
+                {vendasFiltradas.length === 1 ? "venda" : "vendas"}
               </Text>
-
-              <Text style={styles.numero}>{vendas.length}</Text>
-
-              <View style={styles.indicador}>
-                <Text style={styles.textoAuxiliar}>Vendas de hoje</Text>
-                <Text style={styles.numeroPequeno}>{vendasHoje.length}</Text>
-              </View>
-
-              <View style={styles.indicador}>
-                <Text style={styles.textoAuxiliar}>Faturamento de hoje</Text>
-                <Text style={styles.faturamento}>
-                  {formatarPreco(faturamentoHoje)}
-                </Text>
-              </View>
-
-              <View style={styles.indicador}>
-                <Text style={styles.textoAuxiliar}>Faturamento do mês</Text>
-                <Text style={styles.faturamento}>
-                  {formatarPreco(faturamentoMes)}
-                </Text>
-              </View>
-
-              <View style={styles.indicador}>
-                <Text style={styles.textoAuxiliar}>Ticket médio</Text>
-                <Text style={styles.faturamento}>
-                  {formatarPreco(ticketMedio)}
-                </Text>
-              </View>
-
-              <View style={styles.indicador}>
-                <Text style={styles.textoAuxiliar}>Faturamento acumulado</Text>
-                <Text style={styles.faturamento}>
-                  {formatarPreco(faturamento)}
-                </Text>
-              </View>
             </View>
           </View>
         }
         ListEmptyComponent={
-          <Text style={styles.vazio}>Nenhuma venda registrada ainda.</Text>
+          <View style={styles.vazioBox}>
+            <Ionicons name="receipt-outline" size={24} color="#94a3b8" />
+            <Text style={styles.vazio}>Nenhuma venda registrada ainda.</Text>
+          </View>
         }
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <View style={styles.linha}>
-              <Text style={styles.valor}>
-                {formatarPreco(Number(item.valor_total))}
-              </Text>
+        renderItem={({ item }) => {
+          const menuAberto = vendaSelecionada === item.id;
+          const qtdParcelas = item.parcelas ?? item.parcelas_credito ?? null;
+          const textoPagamento =
+            item.forma_pagamento === "Cartão de crédito" && qtdParcelas
+              ? `${item.forma_pagamento} · ${qtdParcelas}x`
+              : item.forma_pagamento;
 
-              <View style={styles.acoesVenda}>
-                <Text style={styles.pagamento}>{item.forma_pagamento}</Text>
+          const cpfFormatado = formatarCpfExibicao(item.cliente_cpf);
+          const telefoneFormatado = formatarTelefoneExibicao(
+            item.cliente_telefone,
+          );
+          const temDadosCliente = Boolean(
+            item.cliente_nome?.trim() || cpfFormatado || telefoneFormatado,
+          );
 
-                <Pressable
-                  onPress={() =>
-                    setVendaSelecionada(
-                      vendaSelecionada === item.id ? null : item.id,
-                    )
-                  }
-                  style={styles.botaoOpcoes}
-                >
-                  <Text style={styles.textoOpcoes}>⋮</Text>
-                </Pressable>
+          return (
+            <View style={styles.card}>
+              <View style={styles.linha}>
+                <Text style={styles.valor}>
+                  {formatarPreco(Number(item.valor_total))}
+                </Text>
+
+                <View style={styles.acoesVenda}>
+                  <View style={styles.badgePagamento}>
+                    <Text style={styles.pagamento}>{textoPagamento}</Text>
+                  </View>
+
+                  <Pressable
+                    onPress={() =>
+                      setVendaSelecionada(menuAberto ? null : item.id)
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel="Opções da venda"
+                    style={({ pressed }) => [
+                      styles.botaoOpcoes,
+                      pressed && { opacity: 0.7 },
+                    ]}
+                  >
+                    <Ionicons
+                      name="ellipsis-vertical"
+                      size={16}
+                      color="#475569"
+                    />
+                  </Pressable>
+                </View>
+              </View>
+
+              {temDadosCliente && (
+                <View style={styles.clienteBox}>
+                  {item.cliente_nome?.trim() ? (
+                    <View style={styles.linhaMeta}>
+                      <Ionicons
+                        name="person-outline"
+                        size={14}
+                        color="#64748b"
+                      />
+                      <Text style={styles.clienteNome} numberOfLines={1}>
+                        {item.cliente_nome.trim()}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {(cpfFormatado || telefoneFormatado) && (
+                    <View style={styles.clienteContatoLinha}>
+                      {cpfFormatado ? (
+                        <Text style={styles.clienteDetalhe}>
+                          CPF: {cpfFormatado}
+                        </Text>
+                      ) : null}
+                      {cpfFormatado && telefoneFormatado ? (
+                        <Text style={styles.clienteSeparador}>·</Text>
+                      ) : null}
+                      {telefoneFormatado ? (
+                        <Text style={styles.clienteDetalhe}>
+                          Tel: {telefoneFormatado}
+                        </Text>
+                      ) : null}
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {menuAberto && (
+                <View style={styles.menuVenda}>
+                  <TouchableOpacity
+                    style={styles.opcaoMenu}
+                    onPress={() => {
+                      setVendaSelecionada(null);
+                      router.push({
+                        pathname: "/editar-venda",
+                        params: { id: item.id },
+                      });
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons
+                      name="create-outline"
+                      size={15}
+                      color={cores.primaria}
+                    />
+                    <Text style={styles.textoEditar}>Editar venda</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.opcaoMenu, styles.opcaoMenuUltima]}
+                    onPress={() => setVendaSelecionada(null)}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={15}
+                      color="#b91c1c"
+                    />
+                    <Text style={styles.textoExcluir}>Excluir venda</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <View style={styles.rodapeCardVenda}>
+                <View style={styles.linhaMeta}>
+                  <Ionicons name="time-outline" size={14} color="#64748b" />
+                  <Text style={styles.data}>
+                    {formatarData(item.data_venda || item.created_at)}
+                  </Text>
+                </View>
+
+                <Text style={styles.identificador}>
+                  #{item.id.slice(0, 8)}
+                </Text>
               </View>
             </View>
-
-            {vendaSelecionada === item.id && (
-              <View style={styles.menuVenda}>
-                <TouchableOpacity
-                  style={styles.opcaoMenu}
-                  onPress={() => {
-                    setVendaSelecionada(null);
-                    router.push({
-                      pathname: "/editar-venda",
-                      params: { id: item.id },
-                    });
-                  }}
-                >
-                  <Text style={styles.textoEditar}>Editar venda</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.opcaoMenu}
-                  onPress={() => setVendaSelecionada(null)}
-                >
-                  <Text style={styles.textoExcluir}>Excluir venda</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            <Text style={styles.data}>
-              {formatarData(item.data_venda || item.created_at)}
-            </Text>
-
-            <Text style={styles.identificador}>
-              Venda: {item.id.slice(0, 8)}
-            </Text>
-          </View>
-        )}
+          );
+        }}
         ListFooterComponent={
-          <TouchableOpacity
-            style={styles.botaoVoltar}
-            onPress={() => router.back()}
-          >
-            <Text style={styles.textoBotao}>Voltar ao painel</Text>
-          </TouchableOpacity>
+          <View style={styles.rodapeLista}>
+            <TouchableOpacity
+              style={styles.botaoVoltar}
+              onPress={() => router.back()}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="arrow-back" size={16} color="#334155" />
+              <Text style={styles.textoBotao}>Voltar ao painel</Text>
+            </TouchableOpacity>
+          </View>
         }
       />
     </View>
   );
 }
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: cores.fundo,
   },
-
+  lista: {
+    flexGrow: 1,
+  },
+  blocoTopo: {
+    width: "100%",
+    maxWidth: 1120,
+    alignSelf: "center",
+  },
   centralizado: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F8FAFC",
+    backgroundColor: cores.fundo,
     padding: 20,
+    gap: 10,
   },
-
   cabecalho: {
-    paddingHorizontal: 16,
-    paddingVertical: 20,
-    backgroundColor: "#FFFFFF",
-  },
-
-  titulo: {
-    fontSize: 25,
-    fontWeight: "700",
-    color: "#0F172A",
-    flexShrink: 1,
-  },
-
-  subtitulo: {
-    marginTop: 6,
-    color: "#64748B",
-    fontSize: 14,
-    lineHeight: 20,
-    flexShrink: 1,
-  },
-
-  resumo: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 4,
-    padding: 16,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-
-  textoAuxiliar: {
-    color: "#64748B",
-    fontSize: 13,
-    lineHeight: 19,
-    flexShrink: 1,
-  },
-
-  numero: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginVertical: 4,
-  },
-
-  faturamento: {
-    fontSize: 23,
-    fontWeight: "700",
-    color: "#15803D",
-    marginTop: 4,
-    flexShrink: 1,
-  },
-
-  observacao: {
-    color: "#64748B",
-    fontSize: 11,
-    marginTop: 8,
-  },
-
-  lista: {
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 24,
-    flexGrow: 1,
-  },
-
-  card: {
-    padding: 14,
-    marginBottom: 10,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-
-  linha: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
+    gap: 12,
+    paddingBottom: 16,
+    marginBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
   },
-
-  valor: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-    flexShrink: 1,
-  },
-
-  pagamento: {
-    fontSize: 12,
-    color: "#2563EB",
-    flexShrink: 1,
-  },
-
-  data: {
-    marginTop: 8,
-    fontSize: 13,
-    color: "#475569",
-  },
-
-  identificador: {
-    marginTop: 5,
-    fontSize: 11,
-    color: "#94A3B8",
-  },
-
-  vazio: {
-    textAlign: "center",
-    padding: 24,
-    color: "#64748B",
-    lineHeight: 20,
-  },
-
-  botaoVoltar: {
-    padding: 16,
-    marginTop: 8,
-    marginBottom: 12,
+  botaoVoltarTopo: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    borderRadius: 12,
-    minHeight: 52,
   },
-
-  textoBotao: {
-    color: "#2563EB",
-    fontWeight: "700",
-    fontSize: 15,
-    textAlign: "center",
-  },
-
-  indicador: {
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
-  },
-
-  numeroPequeno: {
+  titulo: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#0F172A",
-    marginTop: 4,
+    color: "#0f172a",
+    letterSpacing: -0.3,
   },
-
-  ranking: {
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 12,
-    padding: 14,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
+  subtitulo: {
+    marginTop: 2,
+    color: "#64748b",
+    fontSize: 13.5,
+    lineHeight: 19,
   },
-
-  tituloRanking: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-    flexShrink: 1,
-  },
-
-  subtituloRanking: {
-    fontSize: 12,
-    color: "#64748B",
-    marginTop: 4,
-    marginBottom: 12,
-    lineHeight: 18,
-    flexShrink: 1,
-  },
-
-  itemRanking: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
-    gap: 12,
-  },
-
-  posicaoRanking: {
-    width: 36,
-    height: 36,
-    flexShrink: 0,
-    borderRadius: 10,
-    backgroundColor: "#DBEAFE",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  textoPosicao: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1D4ED8",
-  },
-
-  infoRanking: {
-    flex: 1,
-    minWidth: 0,
-    gap: 3,
-  },
-
-  nomeRanking: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#0F172A",
-    flexShrink: 1,
-  },
-
   filtrosPeriodo: {
-    marginTop: 12,
-    marginBottom: 16,
+    marginBottom: 14,
     flexGrow: 0,
     flexShrink: 0,
-    height: 48,
   },
-
   conteudoFiltros: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingHorizontal: 16,
   },
-
   botaoPeriodo: {
-    minWidth: 110,
-    height: 42,
-    flexShrink: 0,
+    minHeight: 38,
     paddingHorizontal: 14,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
+    borderColor: "#e2e8f0",
+    backgroundColor: "#ffffff",
     alignItems: "center",
     justifyContent: "center",
   },
-
   botaoPeriodoAtivo: {
-    backgroundColor: "#2563EB",
-    borderColor: "#2563EB",
+    backgroundColor: cores.primaria,
+    borderColor: cores.primaria,
   },
-
   textoPeriodo: {
-    color: "#374151",
-    fontSize: 12,
+    color: "#334155",
+    fontSize: 13,
     fontWeight: "600",
-    textAlign: "center",
   },
-
   textoPeriodoAtivo: {
-    color: "#FFFFFF",
+    color: "#ffffff",
   },
-
-  graficoCard: {
-    backgroundColor: "#FFFFFF",
+  buscaDataCard: {
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
     borderRadius: 14,
     padding: 14,
-    marginHorizontal: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
+    marginBottom: 14,
   },
-
+  buscaDataTopo: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  labelBuscaData: {
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: "#334155",
+  },
+  inputBuscaBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 10,
+    paddingLeft: 12,
+    paddingRight: 10,
+    minHeight: 42,
+  },
+  inputBuscaData: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingLeft: 10,
+    paddingRight: 4,
+    fontSize: 14.5,
+    color: "#0f172a",
+    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {}),
+  },
+  limparBuscaData: {
+    color: cores.primaria,
+    fontSize: 12.5,
+    fontWeight: "600",
+  },
+  gradeAnalise: {
+    gap: 14,
+    marginBottom: 14,
+  },
+  gradeAnaliseLargo: {
+    flexDirection: "row",
+    alignItems: "stretch",
+  },
+  colunaFlex: {
+    flex: 1,
+  },
+  graficoCard: {
+    backgroundColor: "#ffffff",
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    justifyContent: "space-between",
+  },
+  cardCabecalho: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 10,
+  },
   grafico: {
     width: "100%",
     marginTop: 12,
     alignItems: "center",
   },
-
-  valorGrafico: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#2563EB",
+  rodapeGrafico: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 12,
     marginTop: 8,
-    textAlign: "center",
-    flexShrink: 1,
+    borderTopWidth: 1,
+    borderTopColor: "#f1f5f9",
   },
-
+  valorGrafico: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#0f172a",
+  },
+  ranking: {
+    backgroundColor: "#ffffff",
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  tituloRanking: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#0f172a",
+    letterSpacing: -0.2,
+  },
+  subtituloRanking: {
+    fontSize: 12.5,
+    color: "#64748b",
+    marginTop: 2,
+    lineHeight: 18,
+  },
+  vazioRanking: {
+    paddingVertical: 28,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  itemRanking: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f1f5f9",
+    gap: 12,
+  },
+  posicaoRanking: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  textoPosicao: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#334155",
+  },
+  infoRanking: {
+    flex: 1,
+    minWidth: 0,
+  },
+  nomeRanking: {
+    fontSize: 14.5,
+    fontWeight: "600",
+    color: "#0f172a",
+    marginBottom: 2,
+  },
+  resumo: {
+    backgroundColor: "#ffffff",
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    marginBottom: 14,
+  },
+  resumoGrade: {
+    gap: 12,
+  },
+  resumoGradeMedio: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  indicador: {
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 12,
+    padding: 12,
+  },
+  indicadorMetade: {
+    width: "48.8%",
+  },
+  indicadorQuarto: {
+    flex: 1,
+    minWidth: 180,
+  },
+  numeroPequeno: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#0f172a",
+    marginTop: 4,
+  },
+  faturamento: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#047857",
+    marginTop: 4,
+  },
+  rodapeResumo: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#f1f5f9",
+  },
+  destaqueResumo: {
+    color: "#0f172a",
+    fontWeight: "600",
+  },
+  secaoLista: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    marginTop: 8,
+    marginBottom: 10,
+  },
+  tituloLista: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#0f172a",
+    letterSpacing: -0.2,
+  },
+  vazioBox: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 36,
+    gap: 8,
+    backgroundColor: "#ffffff",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  vazio: {
+    textAlign: "center",
+    color: "#64748b",
+    fontSize: 14,
+  },
+  card: {
+    width: "100%",
+    maxWidth: 1120,
+    alignSelf: "center",
+    backgroundColor: "#ffffff",
+    padding: 16,
+    borderRadius: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  linha: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 10,
+  },
+  valor: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#0f172a",
+    letterSpacing: -0.2,
+  },
   acoesVenda: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 8,
-    flexShrink: 1,
+    gap: 6,
   },
-
-  botaoOpcoes: {
-    width: 40,
-    height: 40,
-    flexShrink: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#EFF6FF",
-    borderRadius: 8,
+  badgePagamento: {
+    backgroundColor: "#f8fafc",
     borderWidth: 1,
-    borderColor: "#BFDBFE",
+    borderColor: "#e2e8f0",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
-
-  textoOpcoes: {
-    fontSize: 28,
-    fontWeight: "bold",
-    color: "#2563EB",
-    lineHeight: 32,
-  },
-
-  buscaDataContainer: {
-    marginHorizontal: 16,
-    marginBottom: 16,
-  },
-
-  labelBuscaData: {
-    fontSize: 14,
+  pagamento: {
+    fontSize: 12,
     fontWeight: "600",
     color: "#334155",
-    marginBottom: 8,
   },
-
-  inputBuscaData: {
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#CBD5E1",
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: "#0F172A",
+  botaoOpcoes: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
   },
-
-  limparBuscaData: {
-    color: "#2563EB",
-    fontSize: 13,
+  clienteBox: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#f1f5f9",
+    gap: 4,
+  },
+  clienteNome: {
+    fontSize: 13.5,
     fontWeight: "600",
-    marginTop: 8,
+    color: "#0f172a",
+    flexShrink: 1,
   },
-
+  clienteContatoLinha: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+    paddingLeft: 19,
+  },
+  clienteDetalhe: {
+    fontSize: 12.5,
+    color: "#64748b",
+  },
+  clienteSeparador: {
+    fontSize: 12.5,
+    color: "#94a3b8",
+  },
   menuVenda: {
     marginTop: 10,
-    padding: 8,
-    backgroundColor: "#F8FAFC",
-    borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#E2E8F0",
+    borderColor: "#e2e8f0",
+    borderRadius: 10,
+    backgroundColor: "#ffffff",
+    overflow: "hidden",
   },
   opcaoMenu: {
-    paddingVertical: 12,
-    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f1f5f9",
+  },
+  opcaoMenuUltima: {
+    borderBottomWidth: 0,
   },
   textoEditar: {
-    color: "#2563EB",
+    fontSize: 13,
     fontWeight: "600",
+    color: cores.primaria,
   },
   textoExcluir: {
-    color: "#DC2626",
+    fontSize: 13,
     fontWeight: "600",
+    color: "#b91c1c",
+  },
+  rodapeCardVenda: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#f1f5f9",
+    gap: 8,
+  },
+  linhaMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    flexShrink: 1,
+  },
+  data: {
+    fontSize: 12.5,
+    color: "#64748b",
+  },
+  identificador: {
+    fontSize: 12,
+    color: "#94a3b8",
+    fontWeight: "500",
+  },
+  textoAuxiliar: {
+    fontSize: 12.5,
+    color: "#64748b",
+  },
+  rodapeLista: {
+    width: "100%",
+    maxWidth: 1120,
+    alignSelf: "center",
+    marginTop: 8,
+  },
+  botaoVoltar: {
+    flexDirection: "row",
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    minHeight: 44,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+  },
+  textoBotao: {
+    color: "#334155",
+    fontWeight: "600",
+    fontSize: 14,
   },
 });
